@@ -193,6 +193,8 @@ async def chat(session_id, message):
                     else:
                         answer = await rules_agent(message, last_id, call)
     except Exception:
+        import logging
+        logging.exception('Agent runtime failed')
         answer = "Agent could not complete this turn. Check service configuration and audit before retrying."
         await asyncio.to_thread(memory.audit, session_id, turn_id, len(trace)+1, "runtime", "error", {})
     finally:
