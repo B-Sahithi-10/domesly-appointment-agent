@@ -1,0 +1,27 @@
+name: PostgreSQL and MCP integration
+on: [push, pull_request]
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start services
+        run: docker compose up --build -d
+      - name: Wait for API and MCP
+        run: |
+          for i in {1..60}; do
+            if curl -fsS http://localhost:8000/health && curl -fsS http://localhost:8001/health; then exit 0; fi
+            sleep 2
+          done
+          exit 1
+      - name: Unit tests
+        run: docker compose exec -T api python -m unittest discover -s tests -v
+      - name: PostgreSQL and real MCP end-to-end
+        run: docker compose exec -T -e EVAL_API_URL=http://127.0.0.1:8000 -e EVAL_MCP_URL=http://mcp:8001/mcp api python scripts/evaluate.py
+      - name: Logs
+        if: failure()
+        run: docker compose logs
+      - name: Stop services
+        if: always()
+        run: docker compose down -v

@@ -1,0 +1,49 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: scheduler
+      POSTGRES_USER: scheduler
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local-dev-password}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U scheduler -d scheduler"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+  mcp:
+    build: .
+    command: ["uvicorn", "app.mcp_server:app", "--host", "0.0.0.0", "--port", "8001"]
+    environment:
+      DATABASE_URL: postgresql://scheduler:${POSTGRES_PASSWORD:-local-dev-password}@db:5432/scheduler
+      API_KEY: ${API_KEY:-local-demo-key}
+      MCP_ALLOWED_HOSTS: localhost:*,127.0.0.1:*,mcp:*,mcp
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8001:8001"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health', timeout=3)"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+  api:
+    build: .
+    environment:
+      DATABASE_URL: postgresql://scheduler:${POSTGRES_PASSWORD:-local-dev-password}@db:5432/scheduler
+      API_KEY: ${API_KEY:-local-demo-key}
+      MCP_URL: http://mcp:8001/mcp
+      AGENT_MODE: ${AGENT_MODE:-rules}
+      LLM_BASE_URL: ${LLM_BASE_URL:-https://api.openai.com/v1}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+      TIMEZONE: ${TIMEZONE:-Asia/Kolkata}
+    depends_on:
+      mcp:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8000:8000"
+volumes:
+  db-data:
