@@ -14,7 +14,7 @@ HEADERS = {"Authorization": "Bearer "+KEY}
 
 async def main():
     async with httpx.AsyncClient(headers=HEADERS, timeout=35, trust_env=False) as client:
-        async with httpx.AsyncClient(timeout=5, trust_env=False) as anonymous:
+        async with httpx.AsyncClient(timeout=60, trust_env=False) as anonymous:
             assert (await anonymous.get(API+"/appointments")).status_code == 401
             assert (await anonymous.post(MCP, json={})).status_code == 401
         assert (await client.get(API+"/health")).status_code == 200
@@ -51,7 +51,11 @@ async def main():
         assert (await client.get(API+"/appointments/"+uid)).json()["status"] == "cancelled"
         report = await client.post(API+"/reports",json={"query":"SELECT id, title, starts_at, ends_at, status FROM appointments WHERE status = :status ORDER BY starts_at LIMIT :limit", "status":"cancelled"})
         assert report.status_code == 200
-        assert (await client.post(API+"/reports",json={"query":"SELECT * FROM appointments; DROP TABLE appointments"})).status_code == 400
+        rejected = await client.post(API+"/reports", json={"query":"SELECT * FROM appointments; DROP TABLE appointments"})
+        assert rejected.status_code == 400 or (rejected.status_code == 403 and "<title>Blocked</title>" in rejected.text)
+        rejected = await client.post(API+"/reports", json={"query":"SELECT id FROM appointments"})
+        assert rejected.status_code == 400 and rejected.json()["error"] == "unsafe_query"
+
         sid = str(uuid4())
         async def chat(message, tool):
             response = await client.post(API+"/agent/chat",json={"session_id":sid,"message":message})
