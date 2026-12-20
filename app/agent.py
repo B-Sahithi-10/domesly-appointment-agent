@@ -130,6 +130,7 @@ async def llm_agent(message, past, last_id, tools, call):
         messages.extend([{"role": "user", "content": turn["request"]}, {"role": "assistant", "content": turn["response"]}])
     messages.append({"role": "user", "content": message})
     definitions = [{"type": "function", "function": {"name": t.name, "description": t.description or "", "parameters": t.inputSchema}} for t in tools]
+    confirmed_actions = []
     async with httpx.AsyncClient(timeout=25, trust_env=False) as client:
         for _ in range(MAX_STEPS):
             response = await client.post(config.LLM_BASE_URL.rstrip("/")+"/chat/completions",
@@ -139,6 +140,8 @@ async def llm_agent(message, past, last_id, tools, call):
             model = response.json()["choices"][0]["message"]
             calls = model.get("tool_calls") or []
             if not calls:
+                if confirmed_actions:
+                    return '\n'.join(confirmed_actions)
                 return (model.get("content") or "No response from model.")[:8000]
             messages.append({"role": "assistant", "content": model.get("content") or "", "tool_calls": calls})
             for item in calls:
@@ -150,6 +153,8 @@ async def llm_agent(message, past, last_id, tools, call):
                     result = await call(fn["name"], args, raw=True)
                 except (ValueError, KeyError):
                     result = {"error": "invalid_tool_arguments"}
+                if fn["name"] in {"book_appointment", "reschedule_appointment", "cancel_appointment", "add_member", "remove_member"}:
+                    confirmed_actions.append(summarize(fn["name"], result))
                 messages.append({"role": "tool", "tool_call_id": item["id"], "content": json.dumps(result, default=str)})
     return "Tool-call budget exhausted. Review the execution audit before retrying."
 
