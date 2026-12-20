@@ -1,5 +1,27 @@
 # Deployment and submission — Render
 
+## Live deployment
+
+- REST API: https://domesly-scheduler-api.onrender.com
+- Swagger: https://domesly-scheduler-api.onrender.com/docs
+- MCP endpoint: https://domesly-appointment-agent.onrender.com/mcp
+- Database: PostgreSQL 16 on Render, Singapore
+- LLM: GPT-OSS 20B through Groq
+
+Protected endpoints require the demo Bearer token, provided separately to authorized reviewers.
+
+The deployed agent uses genuine MCP over loopback HTTP through app/combined.py to avoid cloud service connectivity issues. A separate public MCP service also accesses the same PostgreSQL database.
+
+API Docker Command:
+`python -m uvicorn app.combined:app --host 0.0.0.0 --port 10000`
+
+Verified cloud functionality includes appointment booking, rescheduling, member management, cancellation through MCP, authentication, conflict detection, SQL guardrails, and persistent conversation context across redeployments.
+
+Live LLM booking, rescheduling and member addition have been verified. Appointment confirmations are generated from actual MCP results to prevent incorrect date summaries. Ambiguous natural-language dates may still require clarification.
+
+Docker Compose and automated evaluation scripts are included. The final GitHub Actions result should be checked separately.
+
+
 The required deployment is two public web services plus one PostgreSQL database. You can use Render (pricing/availability depend on account). Do not pay for anything without deciding your own budget. No hosted resources or GitHub repository were created by this project.
 
 ## 1. Run locally first
